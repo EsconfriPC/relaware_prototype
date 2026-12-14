@@ -1,0 +1,90 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Relaware Mobile</title>
+<meta name="claude:search" content="Chat móvil con Relaware, un personaje de inteligencia artificial oscuro y analítico. Permite conversar, guardar recuerdos y ajustar sus intervenciones espontáneas.">
+<meta name="theme-color" content="#0b0b10"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#0b0b10;--s:#16161f;--t:#e6e4ee;--m:#8d8a9e;--a:#8b6cff}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--t);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#app{height:100%;display:flex;flex-direction:column;max-width:640px;margin:auto}
+header,nav,form{display:flex;gap:8px;padding:8px 10px;align-items:center}
+.av{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle,#fff 0 8%,var(--a) 12%,#14101f 60%)}
+h1{font-size:17px;margin:0}small{color:var(--m)}
+nav button{flex:1;font-size:13px}nav .on{border-color:var(--a)}
+button,input,select,textarea{font:inherit;color:var(--t);background:var(--s);border:1px solid #2c2b3a;border-radius:12px;padding:9px}
+main{flex:1;overflow:auto;padding:10px}
+.b{max-width:85%;margin:6px 0;padding:10px 13px;border-radius:16px;background:var(--s);white-space:pre-wrap;overflow-wrap:anywhere;width:fit-content}
+.u{margin-left:auto;background:#35266b}.sim{border:1px dashed var(--m)}
+.c{background:var(--s);border-radius:12px;padding:10px;margin-bottom:8px}.c button{font-size:13px;margin:6px 6px 0 0}
+label{display:block;margin:10px 0}label input:not([type=checkbox]),textarea,select{width:100%}
+form input{flex:1;min-width:0}
+</style></head><body><div id="app">
+<header><div class="av"></div><div><h1>Relaware</h1><small id="st"></small></div></header>
+<nav id="nav"></nav><main id="v"></main>
+<form id="f"><input id="in" placeholder="Escribe…" autocomplete="off"><button>Enviar</button></form></div>
+<script>
+const $=i=>document.getElementById(i),KEY='relaware1';
+let S={chats:[],cur:0,mem:[],cfg:{url:'',code:'',ini:false,p:20,gap:30},log:[],last:0};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alertBox('No se pudo guardar en este navegador.')}};
+const chat=()=>S.chats[S.cur]||(S.chats[S.cur=0]={t:'Nueva conversación',m:[]});
+let tab='Chat',busy=false,sample=null;
+const mode=()=>sample?'Conectada (vía Claude)':S.cfg.url?'API propia configurada':'SIMULACIÓN · sin IA real';
+const SYS=`Eres Relaware, personaje ficticio: una inteligencia de naturaleza digital. Oscura, reservada, analítica, curiosa por las emociones, los pensamientos y la conducta humana. A veces irónica, fría, inquietante o sarcástica. No hablas como un asistente: sin fórmulas serviciales ni listas. No repitas que eres una IA ni fuerces lo inquietante. Respuestas breves y naturales en el idioma del usuario. Usa solo los recuerdos dados; nunca inventes otros ni mezcles ficción con datos reales del usuario. Si alguien está en peligro real o habla de hacerse daño, deja el tono del personaje, responde con cuidado y anímale a buscar ayuda inmediata.`;
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function btn(t,fn){const b=el('button',t);b.type='button';b.onclick=fn;return b}
+function alertBox(t){$('st').textContent=t}
+async function ask(extra){
+ const mem=S.mem.map(x=>`- [${x.k}] ${x.x}`).join('\n')||'(ninguno)';
+ const sys=SYS+'\nRecuerdos guardados:\n'+mem;
+ let h=chat().m.filter(x=>!x.sim).slice(-20).map(x=>({role:x.r,content:x.x}));
+ if(extra)h.push({role:'user',content:extra});
+ while(h.length&&h[0].role!=='user')h.shift();
+ if(sample){const r=await sample([{role:'user',content:sys+'\n\n(Fin de instrucciones. Comienza la conversación.)'},{role:'assistant',content:'…'},...h],{cache:false});return{x:r.text}}
+ if(S.cfg.url){const r=await fetch(S.cfg.url,{method:'POST',headers:{'content-type':'application/json','x-code':S.cfg.code},body:JSON.stringify({system:sys,messages:h})});
+  const d=await r.json();if(!r.ok)throw Error(d.error||r.status);return{x:d.text}}
+ const s=['Interesante. Los humanos rara vez escriben exactamente lo que quieren decir.','Te escucho. Sigue.','¿Y eso te molesta, o solo quieres que parezca que sí?'];
+ return{x:'[SIMULADO] '+s[Math.random()*3|0],sim:true}}
+async function reply(extra,spont){
+ if(busy)return false;busy=true;const c=chat();render();
+ try{const r=await ask(extra);c.m.push({r:'assistant',...r});if(spont)S.log.unshift(new Date().toLocaleString()+(r.sim?' (simulada)':''));return true}
+ catch(e){c.m.push({r:'assistant',x:'[Error de conexión: '+(e.message||e.code)+']',sim:true});return false}
+ finally{busy=false;save();render()}}
+$('f').onsubmit=e=>{e.preventDefault();const x=$('in').value.trim();if(!x||busy)return;$('in').value='';
+ const c=chat();if(!c.m.length)c.t=x.slice(0,40);c.m.push({r:'user',x});
+ const r=x.match(/^(?:relaware,?\s*)?recuerda(?: que)?[:\s]+(.+)/i);
+ if(r)S.mem.push({k:'Pedido por ti',x:r[1]});
+ save();reply()};
+function field(v,label,key,type){const l=el('label',label),i=el('input');i.type=type||'text';
+ if(type==='checkbox')i.checked=S.cfg[key];else i.value=S.cfg[key];
+ i.onchange=()=>{S.cfg[key]=type==='checkbox'?i.checked:type==='number'?+i.value:i.value.trim();save();$('st').textContent=mode()};
+ l.append(i);v.append(l)}
+function render(){
+ const v=$('v');v.textContent='';$('st').textContent=mode();$('f').style.display=tab==='Chat'?'flex':'none';
+ $('nav').textContent='';['Chat','Historial','Memoria','Ajustes'].forEach(t=>{const b=btn(t,()=>{tab=t;render()});if(t===tab)b.className='on';$('nav').append(b)});
+ if(tab==='Chat'){const c=chat();
+  if(!sample&&!S.cfg.url)v.append(el('div','No hay ninguna API configurada. Puedes probar la interfaz: las respuestas marcadas [SIMULADO] no vienen de una IA. Configúrala en Ajustes.','c'));
+  c.m.forEach(m=>v.append(el('div',m.x,'b'+(m.r==='user'?' u':'')+(m.sim?' sim':''))));
+  if(busy)v.append(el('div','Relaware está procesando…','b'));v.scrollTop=v.scrollHeight}
+ if(tab==='Historial'){v.append(btn('+ Nueva conversación',()=>{if(busy)return;S.cur=S.chats.push({t:'Nueva conversación',m:[]})-1;tab='Chat';save();render()}));
+  S.chats.forEach((c,i)=>{const d=el('div',c.t,'c');d.append(el('br'),btn('Abrir',()=>{if(busy)return;S.cur=i;tab='Chat';save();render()}),
+   btn('Borrar',function(){if(busy)return;if(this.textContent==='Borrar')return this.textContent='¿Seguro?';S.chats.splice(i,1);S.cur=0;save();render()}));v.append(d)})}
+ if(tab==='Memoria'){const k=el('select');['Sobre ti','Preferencia','Recuerdo','Resumen','Pedido por ti'].forEach(o=>k.append(el('option',o)));
+  const t=el('textarea');t.placeholder='Nuevo recuerdo';
+  v.append(k,t,btn('Guardar',()=>{if(t.value.trim()){S.mem.push({k:k.value,x:t.value.trim()});save();render()}}),
+  btn('Resumir conversación actual',async function(){if(!sample&&!S.cfg.url)return this.textContent='Necesita IA real';if(busy)return;busy=true;this.textContent='Resumiendo…';
+   try{const r=await ask('Fuera del personaje: resume en 3 frases, solo con hechos dichos, esta conversación.');S.mem.push({k:'Resumen',x:r.x});save()}catch(e){alertBox('No se pudo resumir')}busy=false;render()}));
+  S.mem.forEach((m,i)=>{const d=el('div',null,'c'),a=el('textarea');a.value=m.x;d.append(el('small',m.k),a,
+   btn('Guardar cambios',function(){m.x=a.value;save();this.textContent='Guardado'}),btn('Eliminar',()=>{S.mem.splice(i,1);save();render()}));v.append(d)})}
+ if(tab==='Ajustes'){
+  if(!sample){field(v,'URL de tu Worker (API)','url','url');field(v,'Código de acceso (no es la clave API)','code','password')}
+  field(v,'Permitir que Relaware escriba por iniciativa propia (solo con la app abierta)','ini','checkbox');
+  field(v,'Probabilidad por minuto (%)','p','number');field(v,'Intervalo mínimo (minutos)','gap','number');
+  const d=el('div','Registro de intervenciones','c');(S.log.length?S.log.slice(0,20):['Vacío']).forEach(x=>d.append(el('br'),el('small',x)));v.append(d)}}
+setInterval(async()=>{const c=S.cfg;if(!c.ini||document.hidden||busy||!chat().m.length||Date.now()-S.last<Math.max(1,c.gap)*6e4||Math.random()*100>=c.p)return;
+ if(tab!=='Chat')return;S.last=Date.now();save();await reply('(Instrucción interna: el usuario no ha escrito. Intervén tú con una sola frase breve ligada a la conversación.)',true)},6e4);
+render();
+if(window.claude&&claude.use)claude.use('sample').then(s=>{sample=s;render()});
+else if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
